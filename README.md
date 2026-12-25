@@ -10,7 +10,7 @@ The PC sends AT commands over USB serial; see [docs/protocol.md](docs/protocol.m
 - [ ] Start the service automatically
 
 The screen is in portrait, meant to stand with the USB cable hanging down. If it
-is upside down on your shield, change `ROTATION` in `ui.cpp` from 0 to 2.
+is upside down on your shield, change `ROTATION` in `ui.cpp` from 2 to 0.
 
 Touch is not used yet.
 

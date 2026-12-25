@@ -14,8 +14,8 @@ const uint16_t GREEN = 0x07E0;
 const uint16_t BLUE = 0x34BF;
 
 // Portrait, with the Uno's USB port at the bottom so the cable hangs down.
-// Use 2 instead if the picture is upside down on your shield.
-const uint8_t ROTATION = 0;
+// Use 0 instead if the picture is upside down on your shield.
+const uint8_t ROTATION = 2;
 
 // Layout for 240x320 portrait, using text size 2 (12x16 per character).
 const int16_t SCREEN_W = 240;
