@@ -43,7 +43,7 @@ void setup() {
   }
 
   tft.begin(id);
-  tft.setRotation(1);  // landscape, 320x240
+  tft.setRotation(3);  // landscape, 320x240
   tft.fillScreen(COLOR_BLACK);
 
   printCentered(F("Hello, World!"), 100, 3, COLOR_WHITE);
