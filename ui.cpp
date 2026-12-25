@@ -13,12 +13,16 @@ const uint16_t RED = 0xF800;
 const uint16_t GREEN = 0x07E0;
 const uint16_t BLUE = 0x34BF;
 
-// Layout for 320x240 landscape, using text size 2 (12x16 per character).
-const int16_t SCREEN_W = 320;
+// Portrait, with the Uno's USB port at the bottom so the cable hangs down.
+// Use 2 instead if the picture is upside down on your shield.
+const uint8_t ROTATION = 0;
+
+// Layout for 240x320 portrait, using text size 2 (12x16 per character).
+const int16_t SCREEN_W = 240;
 const int16_t CHAR_W = 12;
 const uint8_t ROWS = 4;
 const int16_t HEADER_H = 24;
-const int16_t ROW_H = 48;
+const int16_t ROW_H = 68;
 const int16_t FOOTER_Y = HEADER_H + ROWS * ROW_H;
 const int16_t FOOTER_H = 24;
 const int16_t TEXT_X = 12;
@@ -38,8 +42,8 @@ MCUFRIEND_kbv tft;
 void (*idleHook)();
 
 RowView shown[ROWS];
-char shownHeader[27];
-char shownFooter[27];
+char shownHeader[20];
+char shownFooter[20];
 uint16_t shownFooterColor;
 bool shownEmptyNotice;
 
@@ -111,34 +115,34 @@ void drawRow(uint8_t row, const Job *job, uint32_t elapsed) {
   if (stateChanged) fill(0, y + 2, 6, ROW_H - 4, color);
 
   if (fresh || strcmp(view.name, job->name) != 0) {
-    field(TEXT_X, y + 3, job->name, NAME_LEN, WHITE);
+    field(TEXT_X, y + 6, job->name, NAME_LEN, WHITE);
   }
 
   if (stateChanged || view.pct != job->pct) {
     if (job->state == JOB_FAIL) {
-      strcpy_P(text, PSTR("    FAIL"));
+      strcpy_P(text, PSTR("FAIL"));
     } else if (job->state == JOB_DONE) {
-      strcpy_P(text, PSTR("    DONE"));
+      strcpy_P(text, PSTR("DONE"));
     } else if (job->pct < 0) {
-      strcpy_P(text, PSTR("     RUN"));
+      strcpy_P(text, PSTR("RUN"));
     } else {
       snprintf_P(text, sizeof(text), PSTR("RUN %3d%%"), job->pct);
     }
-    field(SCREEN_W - 8 - 8 * CHAR_W, y + 3, text, 8, color);
+    field(TEXT_X, y + 25, text, 8, color);
 
     // Progress bar, hidden when the percentage is unknown.
     int16_t done = job->pct > 0 ? (int32_t)BAR_W * job->pct / 100 : 0;
-    fill(TEXT_X, y + 41, done, 5, color);
-    fill(TEXT_X + done, y + 41, BAR_W - done, 5, job->pct < 0 ? BLACK : DARK);
+    fill(TEXT_X, y + 61, done, 5, color);
+    fill(TEXT_X + done, y + 61, BAR_W - done, 5, job->pct < 0 ? BLACK : DARK);
   }
 
   if (fresh || strcmp(view.msg, job->msg) != 0) {
-    field(TEXT_X, y + 22, job->msg, MSG_LEN, GREY);
+    field(TEXT_X, y + 44, job->msg, MSG_LEN, GREY);
   }
 
   if (fresh || view.elapsed != elapsed) {
     formatElapsed(elapsed, text, sizeof(text));
-    field(SCREEN_W - 8 - 6 * CHAR_W, y + 22, text, 6, GREY);
+    field(SCREEN_W - 8 - 6 * CHAR_W, y + 25, text, 6, GREY);
   }
 
   view.id = job->id;
@@ -151,11 +155,12 @@ void drawRow(uint8_t row, const Job *job, uint32_t elapsed) {
 
 void drawHeader(const Board &board, uint8_t running, uint8_t failed) {
   char text[sizeof(shownHeader)];
-  snprintf_P(text, sizeof(text), PSTR("JOBS  %u run %u fail  %5s"), running,
-             failed, board.clock);
+  char counts[15];
+  snprintf_P(counts, sizeof(counts), PSTR("%u run %u fail"), running, failed);
+  snprintf_P(text, sizeof(text), PSTR("%-14s%5s"), counts, board.clock);
   if (strcmp(text, shownHeader) == 0) return;
   strcpy(shownHeader, text);
-  field(4, 4, text, 26, WHITE, DARK);
+  field(6, 4, text, 19, WHITE, DARK);
 }
 
 void drawFooter(const Board &board, uint8_t hidden) {
@@ -166,7 +171,7 @@ void drawFooter(const Board &board, uint8_t hidden) {
                : board.linkSeen ? PSTR("NO LINK")
                                 : PSTR("waiting");
   char text[sizeof(shownFooter)];
-  snprintf_P(text, sizeof(text), PSTR("%-19s%S"), more, link);
+  snprintf_P(text, sizeof(text), PSTR("%-12s%7S"), more, link);
 
   // A lost link turns the whole footer red so stale data is obvious.
   uint16_t background = board.linkSeen && !board.linkUp ? RED : BLACK;
@@ -177,7 +182,7 @@ void drawFooter(const Board &board, uint8_t hidden) {
     return;
   }
   strcpy(shownFooter, text);
-  field(4, FOOTER_Y + 4, text, 26, background == RED ? WHITE : GREY, background);
+  field(6, FOOTER_Y + 4, text, 19, background == RED ? WHITE : GREY, background);
 }
 
 }  // namespace
@@ -190,7 +195,7 @@ void uiBegin(void (*idle)()) {
   if (id == 0x0000 || id == 0xFFFF || id == 0xD3D3) id = 0x9341;
 
   tft.begin(id);
-  tft.setRotation(3);  // landscape, 320x240
+  tft.setRotation(ROTATION);
   tft.fillScreen(BLACK);
   tft.fillRect(0, 0, SCREEN_W, HEADER_H, DARK);
   shownFooterColor = BLACK;
