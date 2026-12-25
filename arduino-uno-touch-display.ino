@@ -1,56 +1,89 @@
 /*
- * Hello World for an Arduino Uno with a 2.4" 8-bit parallel TFT touch shield.
+ * PC job status board on an Arduino Uno with a 2.4" 8-bit parallel TFT shield.
  *
- * The shield uses D2-D9 for data and A0-A4 for control, so the hardware
- * UART (D0/D1) stays free for the USB serial link.
+ * The PC sends AT commands over USB serial (see docs/protocol.md). The shield
+ * uses D2-D9 and A0-A4, so the hardware UART (D0/D1) stays free for that link.
  */
 
-#include <MCUFRIEND_kbv.h>
+#include "jobs.h"
+#include "protocol.h"
+#include "ui.h"
 
-const uint32_t SERIAL_BAUD = 115200;
+// Kept low on purpose: the Uno buffers only 64 received bytes, which at this
+// speed is about 66 ms of data, enough to cover any single drawing step.
+const uint32_t SERIAL_BAUD = 9600;
 
-// RGB565 colours
-const uint16_t COLOR_BLACK = 0x0000;
-const uint16_t COLOR_WHITE = 0xFFFF;
-const uint16_t COLOR_GREEN = 0x07E0;
+const uint32_t LINK_TIMEOUT_MS = 30000;
+const uint32_t REFRESH_MS = 500;
 
-MCUFRIEND_kbv tft;
+Board board;
 
-// Draws one line of text centred horizontally at the given height.
-void printCentered(const __FlashStringHelper *text, int16_t y,
-                   uint8_t size, uint16_t color) {
-  int16_t x1, y1;
-  uint16_t width, height;
+char line[96];
+uint8_t lineLength = 0;
+bool lineReady = false;
+bool lineTooLong = false;
+uint32_t lastRender = 0;
 
-  tft.setTextSize(size);
-  tft.setTextColor(color);
-  tft.getTextBounds(text, 0, y, &x1, &y1, &width, &height);
-  tft.setCursor((tft.width() - (int16_t)width) / 2, y);
-  tft.print(text);
+// Moves received bytes into the line buffer. Also called while drawing.
+void pumpSerial() {
+  while (!lineReady && Serial.available()) {
+    char c = Serial.read();
+    if (c == '\r' || c == '\n') {
+      if (lineLength || lineTooLong) {
+        line[lineLength] = '\0';
+        lineReady = true;
+      }
+    } else if (lineLength < sizeof(line) - 1) {
+      line[lineLength++] = c;
+    } else {
+      lineTooLong = true;
+    }
+  }
+}
+
+void render() {
+  uiRender(board);
+  lastRender = millis();
+}
+
+void processLine() {
+  const __FlashStringHelper *error =
+      lineTooLong ? F("line too long") : handleCommand(line, board);
+  lineLength = 0;
+  lineTooLong = false;
+  lineReady = false;
+
+  if (error) {
+    Serial.print(F("+ERR:"));
+    Serial.println(error);
+    Serial.println(F("ERROR"));
+    return;
+  }
+
+  board.lastRx = millis();
+  board.linkSeen = board.linkUp = true;
+  // Draw before replying: the PC waits for OK before sending the next command.
+  render();
+  Serial.println(F("OK"));
 }
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
-
-  uint16_t id = tft.readID();
-  Serial.print(F("TFT controller ID: 0x"));
-  Serial.println(id, HEX);
-
-  // Some shields cannot be read back. ILI9341 is the usual 2.4" controller.
-  if (id == 0x0000 || id == 0xFFFF || id == 0xD3D3) {
-    id = 0x9341;
-    Serial.println(F("ID unreadable, assuming 0x9341"));
-  }
-
-  tft.begin(id);
-  tft.setRotation(3);  // landscape, 320x240
-  tft.fillScreen(COLOR_BLACK);
-
-  printCentered(F("Hello, World!"), 100, 3, COLOR_WHITE);
-  printCentered(F("Arduino Uno"), 140, 2, COLOR_GREEN);
-
-  Serial.println(F("Ready"));
+  uiBegin(pumpSerial);
+  render();
+  Serial.println(F("+READY"));  // tells the PC to (re)send its jobs
 }
 
 void loop() {
+  pumpSerial();
+  if (lineReady) processLine();
+
+  if (board.linkUp && millis() - board.lastRx >= LINK_TIMEOUT_MS) {
+    board.linkUp = false;
+    // Freeze running timers at the moment the link was declared lost.
+    board.lastRx += LINK_TIMEOUT_MS;
+    render();
+  }
+
+  if (millis() - lastRender >= REFRESH_MS) render();
 }

@@ -1,9 +1,15 @@
 # arduino-uno-touch-display
 
-Display text sent over USB serial on an Arduino Uno with a 2.4" TFT touch shield.
+A low-power secondary display that shows the status of jobs running on a PC,
+built from an Arduino Uno and a 2.4" TFT touch shield.
 
-Current step: the sketch shows "Hello, World!" on the screen. Displaying
-received serial text is not implemented yet.
+The PC sends AT commands over USB serial; see [docs/protocol.md](docs/protocol.md).
+
+- [x] Firmware: command parser and status board
+- [ ] PC service and `status` command (Windows and Linux)
+- [ ] Start the service automatically
+
+Touch is not used yet.
 
 ## Hardware
 
@@ -20,12 +26,24 @@ Install through the Arduino Library Manager:
 
 ## Build and upload
 
-Replace `COM12` with your board's port.
+Replace `COM12` with your board's port (on Linux, often `/dev/ttyACM0`).
 
 ```sh
 arduino-cli compile --fqbn arduino:avr:uno .
 arduino-cli upload --fqbn arduino:avr:uno -p COM12 .
 ```
 
-The Arduino IDE also works. The serial monitor runs at 115200 baud and prints
-the display controller ID at startup.
+The Arduino IDE also works.
+
+## Try it by hand
+
+Open the serial monitor at **9600 baud** with a line ending enabled, then send:
+
+```
+AT+TIME="14:32"
+AT+TASK=1,"api-build",RUN,45,720,"compiling"
+AT+TASK=2,"db-backup",FAIL,-1,95,"disk full"
+AT+TASK=3,"tests",DONE,100,200,"214 passed"
+```
+
+`NO LINK` appears 30 seconds after the last command.
